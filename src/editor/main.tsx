@@ -208,7 +208,7 @@ function Preview({ sc, onClose }: { sc: Scene; onClose: () => void }) {
 
 /** The online page's start: a folder on this computer (Chrome/Edge), or a GitHub
  *  repository with the user's token (kept in this browser only). */
-function Connect({ onConnect, onFolder, error }: { onConnect: (c: GitHubConfig) => void; onFolder: (d: FileSystemDirectoryHandle) => void; error: string }) {
+function Connect({ onConnect, onFolder, onError, error }: { onConnect: (c: GitHubConfig) => void; onFolder: (d: FileSystemDirectoryHandle) => void; onError: (m: string) => void; error: string }) {
   const [c, setC] = useState<GitHubConfig>(loadConfig()!);
   const [last, setLast] = useState<FileSystemDirectoryHandle | undefined>();
   const [gh, setGh] = useState(!folderSupported() || new URLSearchParams(location.search).has("repo"));
@@ -216,14 +216,14 @@ function Connect({ onConnect, onFolder, error }: { onConnect: (c: GitHubConfig) 
   const set = (k: keyof GitHubConfig) => (e: Event) => setC({ ...c, [k]: (e.target as HTMLInputElement).value.trim() });
   return <div class="connect">
     <div class="connect-box">
-      <h2>Shitty Diagram Maker</h2>
+      <h2 class="connect-title"><img src={import.meta.env.BASE_URL + "logo.svg"} alt="" />Shitty Diagram Maker</h2>
       <section>
         <h3>Edit a folder on this computer</h3>
         {folderSupported() ? <>
           <p>Choose your site's <b>docs</b> folder (or the repository that contains it). Saves go straight into its files; commit and push with git as usual. Nothing is uploaded.</p>
           <div class="btns">
             {last && <button class="primary" onClick={() => onFolder(last)}>Continue with “{last.name}”</button>}
-            <button class={last ? "" : "primary"} onClick={() => pickFolder().then(onFolder, () => {})}>{last ? "Choose another folder…" : "Choose folder…"}</button>
+            <button class={last ? "" : "primary"} onClick={() => pickFolder().then(onFolder, e => { if (e?.name !== "AbortError") onError(`The folder could not be opened: ${e?.message ?? e}`); })}>{last ? "Choose another folder…" : "Choose folder…"}</button>
           </div>
         </> : <p>Needs Chrome, Edge or another Chromium browser: this browser cannot write to folders on your computer.</p>}
         {error && !gh && <div class="error">{error}</div>}
@@ -347,7 +347,7 @@ function App() {
     return () => window.removeEventListener("beforeunload", h);
   }, []);
 
-  if (needLogin) return <Connect onConnect={connect} onFolder={openFolder} error={err} />;
+  if (needLogin) return <Connect onConnect={connect} onFolder={openFolder} onError={setErr} error={err} />;
   const sc = S.scene;
   const anyDirty = [...S.drafts.keys()].some(k => S.dirty(k)) || Object.keys(S.cards).some(c => S.cardDirty(c));
   const run = attempt;
@@ -359,7 +359,7 @@ function App() {
 
   return <div class="app">
     <header class="toolbar">
-      <strong class="brand" title="Shitty Diagram Maker">SDM</strong>
+      <span class="brand" title="Shitty Diagram Maker"><img src={import.meta.env.BASE_URL + "logo.svg"} alt="" />SDM</span>
       <button class="menu-btn" onClick={() => setMenu(!menu)} title="Choose a diagram">☰ Diagrams</button>
       {sc && <span class="crumb"><span class="crumb-card">{cardTitle}</span> › <strong>{stepTitle}</strong>{S.key && S.dirty(S.key) ? <span class="dot"> •</span> : null}</span>}
       <span class={`mode mode-${S.backendKind}`} title={S.docs}>{S.backendKind === "github" ? `GitHub · ${S.docs.replace(/^github\.com\//, "")}` : S.backendKind === "folder" ? `Folder · ${S.docs}` : "Local files"}</span>

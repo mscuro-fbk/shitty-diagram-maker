@@ -54,15 +54,30 @@ export class FolderBackend implements Backend {
   private loaded = new Map<string, string>();          // path -> text as last read or written
   constructor(private root: FileSystemDirectoryHandle) {}
 
-  /** The docs folder: the chosen folder if it holds diagrams/, else its docs/. */
+  /** The docs folder: the first folder, from the chosen one down to three
+   *  levels below it, that holds both diagrams/ and assets/. */
   async init() {
-    if (await exists(() => this.root.getDirectoryHandle("diagrams"))) this.docs = this.root;
-    else if (await exists(async () => (await this.root.getDirectoryHandle("docs")).getDirectoryHandle("diagrams")))
-      this.docs = await this.root.getDirectoryHandle("docs");
-    else throw new Error(`“${this.root.name}” has no diagrams/ folder. Choose the site's docs folder (the one with diagrams/ and assets/), or the repository that contains it.`);
-    return this;
+    const skip = new Set(["node_modules", "public", "resources", "static", "content", "layouts", "themes"]);
+    const isDocs = async (d: FileSystemDirectoryHandle) =>
+      await exists(() => d.getDirectoryHandle("diagrams")) && await exists(() => d.getDirectoryHandle("assets"));
+    let level: { d: FileSystemDirectoryHandle; path: string }[] = [{ d: this.root, path: this.root.name }];
+    for (let depth = 0; depth <= 3 && level.length; depth++) {
+      for (const x of level) if (await isDocs(x.d)) { this.docs = x.d; this.docsName = x.path; return this; }
+      const next: typeof level = [];
+      for (const x of level) for await (const e of (x.d as Dir).values())
+        if (e.kind === "directory" && !e.name.startsWith(".") && !skip.has(e.name)) next.push({ d: e as FileSystemDirectoryHandle, path: `${x.path}/${e.name}` });
+      level = next.slice(0, 400);
+    }
+    // the diagrams folder itself, or a folder inside the docs: say which one to pick
+    let inner = false;
+    for await (const e of (this.root as Dir).values())
+      if (e.kind === "directory" && await exists(() => (e as FileSystemDirectoryHandle).getFileHandle("overview.json"))) { inner = true; break; }
+    throw new Error(inner
+      ? `“${this.root.name}” is the diagrams folder itself. Choose the folder above it (the site's docs folder, with diagrams/ and assets/).`
+      : `No diagrams found in “${this.root.name}”. Choose the site's docs folder (the one with diagrams/ and assets/) or the repository that contains it. Tip: in the folder dialog, open the folder and click Select without any subfolder highlighted.`);
   }
-  get name() { return this.docs === this.root ? this.root.name : `${this.root.name}/docs`; }
+  private docsName = "";
+  get name() { return this.docsName; }
 
   private async dir(parts: string[], create = false) {
     let d = this.docs;
