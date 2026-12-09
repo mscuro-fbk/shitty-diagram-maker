@@ -387,7 +387,7 @@ function App() {
         <label title="Snap to other elements while dragging (hold Alt to disable)"><input type="checkbox" checked={view.snap} onChange={() => setView({ ...view, snap: !view.snap })} /> Snap</label>
         <label title="Grid for moves that do not snap">grid <select value={view.grid} onChange={e => setView({ ...view, grid: +(e.target as HTMLSelectElement).value })}>
           {[1, 2, 4, 8].map(g => <option key={g} value={g}>{g}</option>)}</select></label>
-        <label title="Lanes, bands and frames ignore clicks, so you can select what is on them"><input type="checkbox" checked={view.lockBg} onChange={() => setView({ ...view, lockBg: !view.lockBg })} /> Lock background</label>
+        <label title="Lanes, bands and frames are not grabbed by a drag, so dragging on them draws a selection. Click one once to select it, then move or resize it."><input type="checkbox" checked={view.lockBg} onChange={() => setView({ ...view, lockBg: !view.lockBg })} /> Lock background</label>
         <span class="sep" />
         <button onClick={() => zoomBy(1 / 1.2)} title="Zoom out (-)">−</button>
         <span class="zoom">{Math.round(view.zoom * 100)}%</span>

@@ -15,7 +15,7 @@ type Drag =
   | { mode: "point"; start: Pt; base: Scene; id: number; i: number; moved: boolean }
   | { mode: "label"; start: Pt; base: Scene; id: number; moved: boolean }
   | { mode: "inner"; start: Pt; base: Scene; id: number; xi: number; moved: boolean }
-  | { mode: "marquee"; start: Pt; cur: Pt; add: boolean; moved: boolean };
+  | { mode: "marquee"; start: Pt; cur: Pt; add: boolean; moved: boolean; bg?: number };
 
 interface Guide { x?: number; y?: number }
 
@@ -82,13 +82,16 @@ export function Canvas({ scene, view }: { scene: Scene; view: View }) {
     return best ? [d + best[0], best[1]] : [grid(d), undefined];
   }
 
-  function hit(ev: PointerEvent): { eid: number | null; xi?: number } {
+  /** What is under the pointer. With the background locked, a lane, band or
+   *  frame is not grabbed (eid null) unless already selected; `bg` names it so
+   *  a plain click can select it. */
+  function hit(ev: PointerEvent): { eid: number | null; xi?: number; bg?: number } {
     const t = ev.target as Element;
     const g = t.closest?.("g[data-eid]") as SVGGElement | null;
     if (!g) return { eid: null };
     const eid = +g.dataset.eid!;
     const e = scene.elements[eid];
-    if (e.layer === "lanes" && view.lockBg) return { eid: null };     // background locked: lanes, bands, frames
+    if (e.layer === "lanes" && view.lockBg && !S.sel.includes(eid)) return { eid: null, bg: eid };     // background locked: lanes, bands, frames
     const xi = (t.closest("[data-xi]") as SVGElement | null)?.dataset.xi;
     return { eid, xi: xi !== undefined ? +xi : undefined };
   }
@@ -107,9 +110,9 @@ export function Canvas({ scene, view }: { scene: Scene; view: View }) {
       else if (kind === "l") drag.current = { mode: "label", start: p, base, id, moved: false };
       return;
     }
-    const { eid, xi } = hit(ev);
+    const { eid, xi, bg } = hit(ev);
     if (eid === null) {
-      drag.current = { mode: "marquee", start: p, cur: p, add: ev.shiftKey, moved: false };
+      drag.current = { mode: "marquee", start: p, cur: p, add: ev.shiftKey, moved: false, bg };
       return;
     }
     if (xi !== undefined && S.sel.length === 1 && S.sel[0] === eid) {
@@ -197,7 +200,12 @@ export function Canvas({ scene, view }: { scene: Scene; view: View }) {
     if (!d) return;
     if (d.mode === "marquee") {
       setMarquee(null);
-      if (!d.moved) { if (!d.add) S.setSel([]); return; }
+      if (!d.moved) {
+        // a click (no drag) on a locked background shape selects it; then it can be moved and resized
+        if (d.bg !== undefined) S.setSel(d.add ? [...new Set([...S.sel, d.bg])] : [d.bg]);
+        else if (!d.add) S.setSel([]);
+        return;
+      }
       const m = { x: Math.min(d.start[0], d.cur[0]), y: Math.min(d.start[1], d.cur[1]), w: Math.abs(d.cur[0] - d.start[0]), h: Math.abs(d.cur[1] - d.start[1]) };
       const ids: number[] = [];
       scene.elements.forEach((e, i) => {
