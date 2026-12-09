@@ -4,10 +4,16 @@ It makes diagrams. They are fine, actually.
 
 A visual editor for the protocol diagrams of a Hugo docs site. It
 edits the JSON scenes in `docs/diagrams/<card>/<name>.json` and renders them into
-the SVGs the site uses. It runs in two ways, with the same features:
+the SVGs the site uses. It runs in three ways, with the same features:
 
-**On GitHub Pages** (no install): open the published page, connect it to the
-docs repository with your own access token, and each Save is a commit there.
+**Online, on a folder of your computer** (no install, no token): open the
+published page in Chrome or Edge, click *Choose folder…* and pick the site's
+`docs` folder (or the repository holding it). Saves go straight into its files;
+commit and push with git as usual. The browser remembers the folder and asks
+you to confirm it once per visit. Firefox and Safari cannot write to folders.
+
+**Online, on a GitHub repository**: connect the page to the repository with
+your own access token, and each Save is a commit there (see below).
 
 **Locally**, on a checkout of the docs repository:
 
@@ -20,7 +26,7 @@ docs repository with your own access token, and each Save is a commit there.
 Local mode needs Node 20+. Copy `editor.config.example.json` to `editor.config.json`
 and set the docs folder in it (or set `DOCS_DIR=...`). To try GitHub mode locally, open `http://127.0.0.1:5178/?github`.
 
-## GitHub Pages
+## GitHub Pages and the GitHub mode
 
 Publishing: push this repository to GitHub, then Settings → Pages → Source:
 **GitHub Actions**. `.github/workflows/pages.yml` builds and publishes on every

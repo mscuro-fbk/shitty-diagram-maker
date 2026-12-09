@@ -176,3 +176,13 @@ html.dark .canvas-scroll { background: var(--d-card, #111); }
 .newdlg input, .newdlg select { padding: 6px 8px; font-weight: 400; }
 .newdlg .error { color: #b00000; margin: 0; }
 .toolbar .brand { font-weight: 800; letter-spacing: .04em; padding: 2px 6px; border: 2px solid #000; background: #ffeb3b; color: #000; }
+
+.connect-box { background: var(--ui-panel); border: 1px solid var(--ui-line); padding: 24px 28px; width: min(560px, 100%); display: grid; gap: 14px; }
+.connect-box h2 { margin: 0; }
+.connect-box h3 { margin: 0 0 6px; font-size: 14px; }
+.connect-box section + section { border-top: 1px solid var(--ui-line); padding-top: 14px; }
+.connect-box form { background: none; border: 0; padding: 0; width: auto; }
+.connect-box .more { cursor: pointer; color: var(--ui-accent); text-decoration: underline; }
+
+/* the diagram itself always uses the site font, whatever the editor chrome uses */
+.ed-host, .preview-inner { font-family: "Inter Variable", system-ui, sans-serif; }

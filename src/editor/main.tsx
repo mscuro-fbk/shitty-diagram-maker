@@ -7,6 +7,7 @@ import { moveElements, translate } from "./geom";
 import { Inspector } from "./inspector";
 import { galleryCopy } from "../render/outputs";
 import { GitHubBackend, LocalBackend, browserLoader, loadConfig, signOut, storeConfig, type GitHubConfig } from "./backend";
+import { FolderBackend, allow, folderSupported, forgetFolder, pickFolder, rememberFolder, rememberedFolder } from "./folder";
 import { S, attempt, buildAll, clone, createNew, duplicate, loadList, open, save, saveAll, useBackend } from "./store";
 import "./style.css";
 
@@ -205,14 +206,33 @@ function Preview({ sc, onClose }: { sc: Scene; onClose: () => void }) {
   </div>;
 }
 
-/** GitHub mode: the repository and the user's token (kept in this browser only). */
-function Connect({ onConnect, error }: { onConnect: (c: GitHubConfig) => void; error: string }) {
+/** The online page's start: a folder on this computer (Chrome/Edge), or a GitHub
+ *  repository with the user's token (kept in this browser only). */
+function Connect({ onConnect, onFolder, error }: { onConnect: (c: GitHubConfig) => void; onFolder: (d: FileSystemDirectoryHandle) => void; error: string }) {
   const [c, setC] = useState<GitHubConfig>(loadConfig()!);
+  const [last, setLast] = useState<FileSystemDirectoryHandle | undefined>();
+  const [gh, setGh] = useState(!folderSupported() || new URLSearchParams(location.search).has("repo"));
+  useEffect(() => { if (folderSupported()) rememberedFolder().then(setLast); }, []);
   const set = (k: keyof GitHubConfig) => (e: Event) => setC({ ...c, [k]: (e.target as HTMLInputElement).value.trim() });
   return <div class="connect">
-    <form onSubmit={e => { e.preventDefault(); onConnect(c); }}>
+    <div class="connect-box">
       <h2>Shitty Diagram Maker</h2>
-      <p>Edits the diagrams in a GitHub repository. Each save is a commit, made with your own access token.</p>
+      <section>
+        <h3>Edit a folder on this computer</h3>
+        {folderSupported() ? <>
+          <p>Choose your site's <b>docs</b> folder (or the repository that contains it). Saves go straight into its files; commit and push with git as usual. Nothing is uploaded.</p>
+          <div class="btns">
+            {last && <button class="primary" onClick={() => onFolder(last)}>Continue with “{last.name}”</button>}
+            <button class={last ? "" : "primary"} onClick={() => pickFolder().then(onFolder, () => {})}>{last ? "Choose another folder…" : "Choose folder…"}</button>
+          </div>
+        </> : <p>Needs Chrome, Edge or another Chromium browser: this browser cannot write to folders on your computer.</p>}
+        {error && !gh && <div class="error">{error}</div>}
+      </section>
+      <section>
+        {!gh ? <a class="more" onClick={() => setGh(true)}>…or edit a GitHub repository directly (needs an access token)</a> : <>
+        <h3>Edit a GitHub repository</h3>
+    <form onSubmit={e => { e.preventDefault(); onConnect(c); }}>
+      <p>Each save is a commit, made with your own access token.</p>
       <label>Repository <input value={c.repo} onInput={set("repo")} placeholder="owner/repository" required pattern="[\w.-]+/[\w.-]+" /></label>
       <label>Branch <input value={c.branch} onInput={set("branch")} required /></label>
       <label>Docs folder <input value={c.docs} onInput={set("docs")} placeholder="docs" /><small>the Hugo site's folder in the repository (holds diagrams/ and assets/)</small></label>
@@ -220,9 +240,11 @@ function Connect({ onConnect, error }: { onConnect: (c: GitHubConfig) => void; e
         <small>A <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a>:
           repository access “Only select repositories” → this repository; permissions → Contents: Read and write; and an expiry date.
           It is stored only in this browser; Sign out forgets it.</small></label>
-      {error && <div class="error">{error}</div>}
+      {error && gh && <div class="error">{error}</div>}
       <button class="primary" type="submit">Connect</button>
-    </form>
+    </form></>}
+      </section>
+    </div>
   </div>;
 }
 
@@ -291,10 +313,24 @@ function App() {
       setErr(String(e instanceof Error ? e.message : e).replace(/^Bad credentials$/, "GitHub did not accept the token (Bad credentials)."));
     });
   };
+  const openFolder = async (d: FileSystemDirectoryHandle) => {
+    setErr("");
+    try {
+      if (!await allow(d)) throw new Error("The browser was not allowed to edit that folder.");
+      const be = await new FolderBackend(d).init();
+      useBackend(be);
+      await start();
+      await rememberFolder(d);
+      setNeedLogin(false);
+    } catch (e) { S.busy = ""; setNeedLogin(true); setErr(e instanceof Error ? e.message : String(e)); }
+  };
+  if (import.meta.env.DEV) (window as unknown as { openFolder: typeof openFolder }).openFolder = openFolder;   // tests
   useEffect(() => {
-    // npm start: the docs folder on this machine; the Pages build (or ?github): GitHub
-    const github = !import.meta.env.DEV || new URLSearchParams(location.search).has("github");
-    if (!github) { useBackend(new LocalBackend()); start().catch(e => setErr(String(e))); return; }
+    // npm start: the docs folder through the dev server. The online page (or
+    // ?online in dev): a folder on this computer, or GitHub with a token.
+    const q = new URLSearchParams(location.search);
+    const online = !import.meta.env.DEV || q.has("online") || q.has("github");
+    if (!online) { useBackend(new LocalBackend()); start().catch(e => setErr(String(e))); return; }
     const c = loadConfig()!;
     if (c.repo && c.token) connect(c); else setNeedLogin(true);
   }, []);
@@ -311,7 +347,7 @@ function App() {
     return () => window.removeEventListener("beforeunload", h);
   }, []);
 
-  if (needLogin) return <Connect onConnect={connect} error={err} />;
+  if (needLogin) return <Connect onConnect={connect} onFolder={openFolder} error={err} />;
   const sc = S.scene;
   const anyDirty = [...S.drafts.keys()].some(k => S.dirty(k)) || Object.keys(S.cards).some(c => S.cardDirty(c));
   const run = attempt;
@@ -326,7 +362,7 @@ function App() {
       <strong class="brand" title="Shitty Diagram Maker">SDM</strong>
       <button class="menu-btn" onClick={() => setMenu(!menu)} title="Choose a diagram">☰ Diagrams</button>
       {sc && <span class="crumb"><span class="crumb-card">{cardTitle}</span> › <strong>{stepTitle}</strong>{S.key && S.dirty(S.key) ? <span class="dot"> •</span> : null}</span>}
-      <span class={`mode mode-${S.backendKind}`} title={S.docs}>{S.backendKind === "github" ? `GitHub · ${S.docs.replace(/^github\.com\//, "")}` : "Local files"}</span>
+      <span class={`mode mode-${S.backendKind}`} title={S.docs}>{S.backendKind === "github" ? `GitHub · ${S.docs.replace(/^github\.com\//, "")}` : S.backendKind === "folder" ? `Folder · ${S.docs}` : "Local files"}</span>
       {S.busy && <span class="busy">{S.busy}</span>}
       <div class="tools">
         <button onClick={() => S.undo()} disabled={!S.draft?.undo.length} title="Undo (Ctrl+Z)">↶</button>
@@ -367,6 +403,10 @@ function App() {
         <button onClick={() => setNewDlg(true)} title="A new diagram from scratch: a step, or a new protocol">New…</button>
         <button onClick={() => { const n = prompt("Name of the new diagram (its file and step id), e.g. kzgopen"); if (n) run(() => duplicate(n.trim())); }}
           disabled={!sc} title="Start a new diagram from a copy of this one">Duplicate as new…</button>
+        {S.backendKind === "folder" && <button onClick={() => {
+          if ([...S.drafts.keys()].some(k => S.dirty(k)) && !confirm("You have unsaved changes. Close the folder anyway?")) return;
+          forgetFolder().then(() => location.reload());
+        }} title="Stop editing this folder (the browser forgets it)">Close folder</button>}
         {S.backendKind === "github" && <button onClick={() => {
           if ([...S.drafts.keys()].some(k => S.dirty(k)) && !confirm("You have unsaved changes. Sign out anyway?")) return;
           signOut(); location.reload();

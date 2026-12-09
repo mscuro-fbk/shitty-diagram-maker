@@ -1,5 +1,6 @@
 // Where diagrams are read from and saved to.
 //  - Local (npm start): the Vite dev server's file API, on the docs folder on disk.
+//  - Folder (the online page, Chrome/Edge): a folder on this computer, see folder.ts.
 //  - GitHub (the Pages build, or ?github): the GitHub REST API with the user's
 //    own access token, kept in this browser's localStorage. Each save is one
 //    commit with the JSON and the SVGs it renders to.
@@ -13,7 +14,7 @@ export interface Listing { scenes: SceneInfo[]; cards: Record<string, Card | nul
 export interface SaveSet { scenes: { key: string; scene: Scene }[]; cards: { card: string; data: Card }[] }
 
 export interface Backend {
-  kind: "local" | "github";
+  kind: "local" | "folder" | "github";
   list(): Promise<Listing>;
   readScene(key: string): Promise<Scene>;
   /** Write scenes (and their SVGs) and cards; returns the files written. */
