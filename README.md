@@ -87,3 +87,10 @@ the site, commit to a separate branch and open a pull request from it.
     cli/          build and verify
     public/subset-fonts/     the site's Inter as TTF, for subsetting (tools/make_fonts.py)
                              (kept for reference; they are retired in the docs repo)
+
+## License
+
+MIT, see `LICENSE`. Included third-party parts keep their own licenses: the
+Inter font in `public/subset-fonts/` (SIL Open Font License 1.1, see
+`LICENSE-Inter.txt`) and HarfBuzz's subsetter from the `harfbuzzjs` package
+(MIT, see `public/LICENSE-harfbuzzjs.txt`), which the built page bundles.
