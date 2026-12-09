@@ -72,9 +72,15 @@ export class FolderBackend implements Backend {
     let inner = false;
     for await (const e of (this.root as Dir).values())
       if (e.kind === "directory" && await exists(() => (e as FileSystemDirectoryHandle).getFileHandle("overview.json"))) { inner = true; break; }
-    throw new Error(inner
-      ? `“${this.root.name}” is the diagrams folder itself. Choose the folder above it (the site's docs folder, with diagrams/ and assets/).`
-      : `No diagrams found in “${this.root.name}”. Choose the site's docs folder (the one with diagrams/ and assets/) or the repository that contains it. Tip: in the folder dialog, open the folder and click Select without any subfolder highlighted.`);
+    if (inner) throw new Error(`“${this.root.name}” is the diagrams folder itself. Choose the folder above it (the site's docs folder, with diagrams/ and assets/).`);
+    // say what the browser actually handed over, to tell a wrong folder from a wrong branch
+    const seen: string[] = [];
+    for await (const e of (this.root as Dir).values()) seen.push(e.kind === "directory" ? e.name + "/" : e.name);
+    seen.sort();
+    const hint = seen.includes("assets/") && !seen.includes("diagrams/")
+      ? " It has assets/ but no diagrams/: is this copy of the repository on the branch with the diagrams (docs-redesign), and pulled?"
+      : seen.includes("docs/") ? " Its docs/ has no diagrams/: is this copy on the branch with the diagrams, and pulled?" : "";
+    throw new Error(`No diagrams found in “${this.root.name}”.${hint} The folder contains: ${seen.slice(0, 30).join(", ") || "nothing"}${seen.length > 30 ? ", …" : ""}.`);
   }
   private docsName = "";
   get name() { return this.docsName; }
