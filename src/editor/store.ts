@@ -186,6 +186,60 @@ export async function createNew(o: NewDiagram) {
     : `Created ${key}. To open it from the overview, select a box there and set its “zoom step” to ${name}.`);
 }
 
+/** What deleting a step would touch: the boxes (in its card's other diagrams)
+ *  that open it, by diagram. */
+export async function deleteImpact(key: string) {
+  const [card, name] = key.split("/");
+  const links: { key: string; labels: string[] }[] = [];
+  for (const s of S.scenes.filter(s => s.card === card && s.key !== key)) {
+    const sc = S.drafts.get(s.key)?.scene ?? await backend().readScene(s.key);
+    const labels = sc.elements.filter(e => (e.t === "node" || e.t === "pill") && e.step === name).map(e => (e as { label: string }).label);
+    if (labels.length) links.push({ key: s.key, labels });
+  }
+  return { links, inCard: !!S.cards[card]?.steps.some(x => x.id === name) };
+}
+
+/** Delete a step diagram: its files, its card entry, and the zoom links to it
+ *  (those diagrams are saved too). One save; on GitHub one commit. */
+export async function deleteDiagram(key: string) {
+  const [card, name] = key.split("/");
+  if (name === "overview") throw new Error("a protocol's overview cannot be deleted");
+  if (S.dirty(key)) throw new Error("save or undo the changes to this diagram first");
+  const scene = S.drafts.get(key)?.scene ?? await backend().readScene(key);
+  const { links } = await deleteImpact(key);
+  // unlink, in drafts (they are saved below with everything else); keep what
+  // was there, to put it back if the save fails
+  const restore: (() => void)[] = [];
+  for (const l of links) {
+    if (!S.drafts.has(l.key)) { const sc = await backend().readScene(l.key); S.drafts.set(l.key, { key: l.key, scene: sc, saved: JSON.stringify(sc), undo: [], redo: [] }); }
+    const d = S.drafts.get(l.key)!;
+    if (S.dirty(l.key)) throw new Error(`save or undo the changes to ${l.key} first (it links to ${name})`);
+    const was = d.scene;
+    restore.push(() => { d.scene = was; });
+    d.scene = clone(d.scene);
+    for (const e of d.scene.elements) if ((e.t === "node" || e.t === "pill") && e.step === name) { if (e.t === "node") delete e.step; else e.step = null; }
+  }
+  const c = S.cards[card];
+  if (c) { const was = c.steps; restore.push(() => { c.steps = was; }); c.steps = c.steps.filter(x => x.id !== name); }
+  S.busy = "Deleting…"; S.emit();
+  try {
+    const written = await backend().save({
+      scenes: links.map(l => ({ key: l.key, scene: S.drafts.get(l.key)!.scene })),
+      cards: c && S.cardDirty(card) ? [{ card, data: c }] : [],
+      removed: [{ key, scene }],
+    });
+    for (const l of links) S.drafts.get(l.key)!.saved = JSON.stringify(S.drafts.get(l.key)!.scene);
+    if (c) S.cardsSaved[card] = JSON.stringify(c);
+    S.drafts.delete(key);
+    S.say(`Deleted ${key}` + (links.length ? `; unlinked the boxes that opened it in ${links.map(l => l.key).join(", ")}` : "") + ` (${written.length} files changed)`);
+  } catch (e) {
+    restore.forEach(f => f());              // nothing was deleted: leave everything as it was
+    throw e;
+  } finally { S.busy = ""; S.emit(); }
+  await loadList();
+  await open(`${card}/overview`);
+}
+
 export async function buildAll() {
   S.busy = "Rebuilding…"; S.emit();
   try {

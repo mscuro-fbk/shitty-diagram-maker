@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Loader } from "../src/render/fonts";
-import { cardJson, cardPath, sceneJson, sceneOutputs, scenePath, validKey } from "../src/render/outputs";
+import { cardJson, cardPath, sceneFiles, sceneJson, sceneOutputs, scenePath, validKey } from "../src/render/outputs";
 import type { Card, Scene } from "../src/render/types";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -59,6 +59,17 @@ export function createScene(key: string, sc: Scene): void {
   if (fs.existsSync(f)) throw new Error(`${key} already exists`);
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, sceneJson(sc));
+}
+
+/** Delete a scene: its JSON and the files it renders to. Returns those removed. */
+export function deleteScene(key: string): string[] {
+  validKey(key);
+  const sc = readScene(key);
+  return sceneFiles(key, sc).filter(p => {
+    const f = inDocs(p);
+    if (!fs.existsSync(f)) return false;
+    fs.rmSync(f); return true;
+  });
 }
 
 export function readCard(card: string): Card | null {

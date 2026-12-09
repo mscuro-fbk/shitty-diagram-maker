@@ -6,12 +6,15 @@
 //    commit with the JSON and the SVGs it renders to.
 import wasmUrl from "harfbuzzjs/dist/harfbuzz-subset.wasm?url";
 import type { Loader } from "../render/fonts";
-import { cardJson, cardPath, sceneJson, sceneOutputs, scenePath, validKey, type OutFile } from "../render/outputs";
+import { cardJson, cardPath, sceneFiles, sceneJson, sceneOutputs, scenePath, validKey, type OutFile } from "../render/outputs";
 import type { Card, Scene } from "../render/types";
 
 export interface SceneInfo { key: string; card: string; name: string; outputs: Scene["outputs"] }
 export interface Listing { scenes: SceneInfo[]; cards: Record<string, Card | null>; where: string }
-export interface SaveSet { scenes: { key: string; scene: Scene }[]; cards: { card: string; data: Card }[] }
+export interface SaveSet {
+  scenes: { key: string; scene: Scene }[]; cards: { card: string; data: Card }[];
+  removed?: { key: string; scene: Scene }[];      // diagrams to delete, with all their files
+}
 
 export interface Backend {
   kind: "local" | "folder" | "github";
@@ -57,6 +60,8 @@ export class LocalBackend implements Backend {
       await json(await fetch(`/api/card?card=${card}`, { method: "PUT", body: JSON.stringify(data) }));
       out.push(cardPath(card));
     }
+    for (const { key } of set.removed ?? [])
+      out.push(...(await json<{ removed: string[] }>(await fetch(`/api/scene?key=${encodeURIComponent(key)}`, { method: "DELETE" }))).removed.map(p => `−${p}`));
     return out;
   }
   async create(key: string, sc: Scene) {
@@ -179,11 +184,18 @@ export class GitHubBackend implements Backend {
 
   /** One commit with the given files (only those that differ). `sources`: the
    *  files the user edited, which must not have changed on GitHub meanwhile. */
-  private async commit(files: OutFile[], sources: Set<string>, message: string, isNew = false): Promise<string[]> {
+  private async commit(files: OutFile[], sources: Set<string>, message: string, isNew = false, del: string[] = []): Promise<string[]> {
     for (let attempt = 0; attempt < 3; attempt++) {
       const head = await this.head();
       const remote = await this.tree(head.tree);
-      const changes: { path: string; content: string; sha: string }[] = [];
+      const changes: { path: string; content: string | null; sha: string | null }[] = [];
+      for (const f of del) {
+        const path = this.prefix + f;
+        if (!remote.has(path)) continue;
+        if (sources.has(f) && remote.get(path) !== this.shas.get(path))
+          throw new Error(`${f} was changed on GitHub since you opened it. Reload before deleting it.`);
+        changes.push({ path, content: null, sha: null });
+      }
       for (const f of files) {
         const path = this.prefix + f.path;
         const sha = await blobSha(f.content);
@@ -197,7 +209,9 @@ export class GitHubBackend implements Backend {
       }
       if (!changes.length) { this.shas = remote; return []; }
       const tree = await json<{ sha: string }>(await this.api("/git/trees", {
-        method: "POST", body: JSON.stringify({ base_tree: head.tree, tree: changes.map(c => ({ path: c.path, mode: "100644", type: "blob", content: c.content })) }),
+        method: "POST", body: JSON.stringify({ base_tree: head.tree, tree: changes.map(c => c.content === null
+          ? { path: c.path, mode: "100644", type: "blob", sha: null }
+          : { path: c.path, mode: "100644", type: "blob", content: c.content }) }),
       }));
       const commit = await json<{ sha: string }>(await this.api("/git/commits", {
         method: "POST", body: JSON.stringify({ message, tree: tree.sha, parents: [head.commit] }),
@@ -206,8 +220,8 @@ export class GitHubBackend implements Backend {
       if (r.status === 422 && attempt < 2) continue;     // someone pushed in between: redo on the new head
       await json(r);
       this.shas = remote;
-      for (const c of changes) this.shas.set(c.path, c.sha);
-      return changes.map(c => c.path.slice(this.prefix.length));
+      for (const c of changes) if (c.sha) this.shas.set(c.path, c.sha); else this.shas.delete(c.path);
+      return changes.map(c => (c.sha ? "" : "−") + c.path.slice(this.prefix.length));
     }
     throw new Error("the branch kept moving; try again");
   }
@@ -220,16 +234,21 @@ export class GitHubBackend implements Backend {
       sources.add(scenePath(key));
     }
     for (const { card, data } of set.cards) { files.push({ path: cardPath(card), content: cardJson(data) }); sources.add(cardPath(card)); }
+    const del: string[] = [];
+    for (const { key, scene } of set.removed ?? []) { validKey(key); del.push(...sceneFiles(key, scene)); sources.add(scenePath(key)); }
     const names = [...set.scenes.map(s => s.key), ...set.cards.map(c => `${c.card} card`)];
-    const written = await this.commit(files, sources, `Edit diagrams: ${names.join(", ")}\n\nSaved with the diagram editor.`);
+    const gone = (set.removed ?? []).map(r => r.key);
+    const message = gone.length ? `Delete diagram${gone.length > 1 ? "s" : ""} ${gone.join(", ")}` : `Edit diagrams: ${names.join(", ")}`;
+    const written = await this.commit(files, sources, `${message}\n\nSaved with Shitty Diagram Maker.`, false, del);
     for (const { key, scene } of set.scenes) this.scenes.set(key, structuredClone(scene));
+    for (const { key } of set.removed ?? []) this.scenes.delete(key);
     return written;
   }
 
   async create(key: string, sc: Scene) {
     validKey(key);
     const files = [{ path: scenePath(key), content: sceneJson(sc) }, ...await sceneOutputs(sc, browserLoader)];
-    const written = await this.commit(files, new Set([scenePath(key)]), `Add diagram ${key}\n\nSaved with the diagram editor.`, true);
+    const written = await this.commit(files, new Set([scenePath(key)]), `Add diagram ${key}\n\nSaved with Shitty Diagram Maker.`, true);
     this.scenes.set(key, structuredClone(sc));
     return written;
   }
@@ -242,7 +261,7 @@ export class GitHubBackend implements Backend {
       this.onProgress?.(`Rendering… ${++n}/${this.scenes.size}`);
     }
     this.onProgress?.("");
-    return this.commit(files, new Set(), "Rebuild diagram SVGs\n\nSaved with the diagram editor.");
+    return this.commit(files, new Set(), "Rebuild diagram SVGs\n\nSaved with Shitty Diagram Maker.");
   }
 
   async siteCss() {

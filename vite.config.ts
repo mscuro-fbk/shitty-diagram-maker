@@ -8,7 +8,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { defineConfig, type Plugin } from "vite";
 import preact from "@preact/preset-vite";
 import {
-  allScenes, buildScenes, createScene, docsDir, listScenes, readCard, readScene, writeCard, writeScene,
+  allScenes, buildScenes, createScene, deleteScene, docsDir, listScenes, readCard, readScene, writeCard, writeScene,
 } from "./server/docs";
 import type { Card, Scene } from "./src/render/types";
 
@@ -52,6 +52,7 @@ function api(): Plugin {
             createScene(q("key"), sc);
             return send(res, 200, { changed: await buildScenes([sc]) });
           }
+          if (url.pathname === "/api/scene" && req.method === "DELETE") return send(res, 200, { removed: deleteScene(q("key")) });
           if (url.pathname === "/api/card" && req.method === "PUT") {
             writeCard(q("card"), JSON.parse(await body(req)) as Card);
             return send(res, 200, { ok: true });

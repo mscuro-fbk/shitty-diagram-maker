@@ -2,7 +2,7 @@
 // through the browser's File System Access API (Chrome, Edge and other
 // Chromium browsers). No server and no token: the browser asks once to allow
 // the folder, and once per visit to confirm it. Commit and push with git as usual.
-import { cardJson, cardPath, sceneJson, sceneOutputs, scenePath, validKey, type OutFile } from "../render/outputs";
+import { cardJson, cardPath, sceneFiles, sceneJson, sceneOutputs, scenePath, validKey, type OutFile } from "../render/outputs";
 import type { Card, Scene } from "../render/types";
 import { browserLoader, type Backend, type Listing, type SaveSet } from "./backend";
 
@@ -151,7 +151,14 @@ export class FolderBackend implements Backend {
     const files: OutFile[] = [];
     for (const { key, scene } of set.scenes) files.push({ path: scenePath(key), content: sceneJson(scene) }, ...await sceneOutputs(scene, browserLoader));
     for (const { card, data } of set.cards) files.push({ path: cardPath(card), content: cardJson(data) });
-    return this.writeAll(files);
+    for (const { key } of set.removed ?? []) { validKey(key); await this.unchanged(scenePath(key)); }
+    const out = await this.writeAll(files);
+    for (const { key, scene } of set.removed ?? []) for (const p of sceneFiles(key, scene)) {
+      const parts = p.split("/");
+      try { await (await this.dir(parts.slice(0, -1))).removeEntry(parts.at(-1)!); out.push(`−${p}`); this.loaded.delete(p); }
+      catch { /* already gone */ }
+    }
+    return out;
   }
   async create(key: string, sc: Scene) {
     validKey(key);

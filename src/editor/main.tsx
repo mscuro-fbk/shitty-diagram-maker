@@ -8,7 +8,7 @@ import { Inspector } from "./inspector";
 import { galleryCopy } from "../render/outputs";
 import { GitHubBackend, LocalBackend, browserLoader, loadConfig, signOut, storeConfig, type GitHubConfig } from "./backend";
 import { FolderBackend, allow, folderSupported, forgetFolder, pickFolder, rememberFolder, rememberedFolder } from "./folder";
-import { S, attempt, buildAll, clone, createNew, duplicate, loadList, open, save, saveAll, useBackend } from "./store";
+import { S, attempt, buildAll, clone, createNew, deleteDiagram, deleteImpact, duplicate, loadList, open, save, saveAll, useBackend } from "./store";
 import "./style.css";
 
 function useStore() {
@@ -403,6 +403,16 @@ function App() {
         <button onClick={() => setNewDlg(true)} title="A new diagram from scratch: a step, or a new protocol">New…</button>
         <button onClick={() => { const n = prompt("Name of the new diagram (its file and step id), e.g. kzgopen"); if (n) run(() => duplicate(n.trim())); }}
           disabled={!sc} title="Start a new diagram from a copy of this one">Duplicate as new…</button>
+        <button onClick={() => run(async () => {
+          const key = S.key!;
+          const { links } = await deleteImpact(key);
+          const where = S.backendKind === "github" ? "This makes a commit on GitHub." : "This deletes the files from the folder.";
+          const msg = `Delete the diagram “${stepTitle}” (${key})?\n\nIts JSON, its SVG and any gallery copy are deleted, and it is removed from the card.`
+            + (links.length ? `\n\nThese boxes open it and will be unlinked:\n${links.map(l => `  ${l.key}: ${l.labels.join(", ")}`).join("\n")}` : "")
+            + `\n\n${where} You can get it back from git history.`;
+          if (confirm(msg)) await deleteDiagram(key);
+        })} disabled={!sc || stepName === "overview" || !!S.busy}
+          title={stepName === "overview" ? "A protocol's overview cannot be deleted" : "Delete this diagram, its files and its card entry"}>Delete diagram…</button>
         {S.backendKind === "folder" && <button onClick={() => {
           if ([...S.drafts.keys()].some(k => S.dirty(k)) && !confirm("You have unsaved changes. Close the folder anyway?")) return;
           forgetFolder().then(() => location.reload());

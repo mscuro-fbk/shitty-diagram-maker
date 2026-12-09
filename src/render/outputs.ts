@@ -16,6 +16,13 @@ export async function sceneOutputs(sc: Scene, load: Loader): Promise<OutFile[]> 
   return out;
 }
 
+/** Every file a scene owns: its JSON and what it renders to (for deleting it). */
+export const sceneFiles = (key: string, sc: Scene): string[] => [
+  scenePath(key),
+  ...(sc.outputs.asset ? [`assets/diagrams/${sc.outputs.asset}`] : []),
+  ...(sc.outputs.static ?? []).map(st => `static/figures/${st.file}`),
+];
+
 /** The gallery copy of any scene (for the preview), even one without a static output. */
 export async function galleryCopy(sc: Scene, load: Loader): Promise<string> {
   const svg = renderScene(sc);
