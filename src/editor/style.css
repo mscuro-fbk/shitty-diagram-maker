@@ -1,0 +1,178 @@
+/* Editor chrome. The diagram itself is styled by the docs site's CSS (/site.css). */
+:root {
+  --ui-bg: #d4d4d4; --ui-panel: #ececec; --ui-line: #808080; --ui-ink: #000000; --ui-mut: #333333;
+  --ui-accent: #0000cc; --ui-sel: #2563eb; --ui-guide: #e0249a; --ui-hot: #f59e0b;
+  font-family: "Inter Variable", system-ui, sans-serif; font-size: 13px; color: var(--ui-ink);
+}
+html.dark { --ui-bg: #1a1a1a; --ui-panel: #262626; --ui-line: #707070; --ui-ink: #ffffff; --ui-mut: #cccccc; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ui-bg); }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { background: var(--ui-panel); border: 1px solid var(--ui-line); border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--ui-accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--ui-accent); border-color: var(--ui-accent); color: #fff; }
+select, input[type=text], input[type=number], textarea { background: var(--ui-panel); border: 1px solid var(--ui-line); border-radius: 5px; padding: 2px 5px; }
+
+.app { display: grid; grid-template: "bar bar" auto "main insp" 1fr / 1fr var(--insp-w, 440px); height: 100vh; }
+.toolbar { grid-area: bar; display: flex; align-items: center; gap: 12px; padding: 6px 12px; background: var(--ui-panel); border-bottom: 1px solid var(--ui-line); flex-wrap: wrap; }
+.brand { font-weight: 650; }
+.path { color: var(--ui-mut); font-family: ui-monospace, monospace; font-size: 12px; }
+.tools { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+.tools label { display: inline-flex; align-items: center; gap: 4px; color: var(--ui-mut); }
+.sep { width: 1px; height: 20px; background: var(--ui-line); margin: 0 4px; }
+.zoom { min-width: 3.2em; text-align: center; color: var(--ui-mut); }
+
+.sidebar { position: fixed; top: 0; left: 0; bottom: 0; width: 280px; z-index: 15; overflow: auto; background: var(--ui-panel);
+  border-right: 1px solid var(--ui-line); padding: 10px; box-shadow: 4px 0 24px rgb(0 0 0 / 14%); animation: slide-in .14s ease-out; }
+@keyframes slide-in { from { transform: translateX(-100%); } }
+.sidebar-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.drawer-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 18%); z-index: 14; }
+.menu-btn { font-weight: 600; }
+.crumb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.crumb-card { color: var(--ui-mut); }
+.crumb .dot { color: var(--ui-hot); font-weight: 700; }
+.filter { width: 100%; margin-bottom: 8px; }
+.group { margin-bottom: 10px; }
+.card-name { font-weight: 650; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ui-mut); padding: 4px 6px; }
+.scene { display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 12px; border-radius: 5px; cursor: pointer; }
+.scene:hover { background: var(--ui-bg); }
+.scene.on { background: color-mix(in srgb, var(--ui-accent) 14%, transparent); color: var(--ui-accent); font-weight: 600; }
+.scene .dot { color: var(--ui-hot); font-weight: 700; }
+.scene .tag { margin-left: auto; font-size: 10px; color: var(--ui-mut); border: 1px solid var(--ui-line); border-radius: 4px; padding: 0 4px; font-weight: 400; }
+
+.main { grid-area: main; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.canvas-scroll { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; align-items: flex-start; }
+.ed-card { margin: 0 auto !important; padding: 24px !important; flex: none; box-sizing: content-box; }
+.ed-stage { position: relative; user-select: none; touch-action: none; }
+.ed-host svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ed-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.ed-overlay [data-h] { pointer-events: all; }
+.ed-host .ed-hit { fill: none; stroke: transparent; stroke-width: 10; pointer-events: stroke; }
+.ed-host [data-eid] { cursor: move; }
+/* the T_FS bar's invisible click area would cover its labels: select T_FS by its tab instead */
+.ed-host .hit { pointer-events: none; }
+.lock-bg .ed-host .lane, .lock-bg .ed-host .fadebar { cursor: default; }
+/* no hover thickening in the editor: it hides what you are aligning */
+.ed-card .step:hover .sh { stroke-width: 1.4; }
+.ov-sel { fill: none; stroke: var(--ui-sel); stroke-dasharray: 4 3; }
+.ov-hot { fill: color-mix(in srgb, var(--ui-hot) 12%, transparent); stroke: var(--ui-hot); }
+.ov-guide { stroke: var(--ui-guide); }
+.ov-marquee { fill: color-mix(in srgb, var(--ui-sel) 8%, transparent); stroke: var(--ui-sel); }
+.ov-handle, .ov-point, .ov-label { fill: #fff; stroke: var(--ui-sel); }
+.ov-point { cursor: grab; }
+.ov-label { fill: var(--ui-guide); stroke: #fff; cursor: grab; }
+.cur-nw, .cur-se { cursor: nwse-resize; } .cur-ne, .cur-sw { cursor: nesw-resize; }
+.cur-n, .cur-s { cursor: ns-resize; } .cur-e, .cur-w { cursor: ew-resize; }
+.statusbar { position: sticky; left: 0; margin-top: 10px; color: var(--ui-mut); font-family: ui-monospace, monospace; font-size: 12px; white-space: pre; }
+.hintbar { padding: 4px 12px; color: var(--ui-mut); border-top: 1px solid var(--ui-line); background: var(--ui-panel); }
+
+.inspector { grid-area: insp; overflow: auto; background: var(--ui-panel); border-left: 1px solid var(--ui-line); }
+.panel { padding: 16px 20px; border-bottom: 1px solid var(--ui-line); }
+.panel h3 { margin: 0 0 12px; font-size: 14px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.row { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px; margin: 8px 0; }
+.row > span { color: var(--ui-mut); font-size: 12.5px; }
+.row input[type=text], .row input[type=number], .row select, .row textarea { width: 100%; min-width: 0; }
+.inspector input[type=text], .inspector input[type=number], .inspector select, .inspector textarea { padding: 6px 9px; min-height: 32px; border-radius: 6px; }
+.inspector textarea { line-height: 1.45; }
+.row:has(textarea) { grid-template-columns: 1fr; gap: 4px; align-items: start; }   /* long text: label above, full width */
+.row textarea { resize: vertical; min-height: 80px; }
+.inspector .btns button, .inspector .issues button { padding: 5px 11px; }
+.insp-resize { position: fixed; top: 0; bottom: 0; right: calc(var(--insp-w, 440px) - 3px); width: 6px; cursor: ew-resize; z-index: 6; }
+.insp-resize:hover, .insp-resize.on { background: var(--ui-accent); opacity: .5; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pair .row { grid-template-columns: auto 1fr; }
+.pair.pts { grid-template-columns: 1fr 1fr auto; align-items: center; }
+.pair.pts .row { grid-template-columns: 32px 1fr; }
+.pair .row > span { min-width: 14px; }
+.sub-h { margin: 16px 0 4px; font-weight: 600; font-size: 12px; }
+.hint { color: var(--ui-mut); font-weight: 400; font-size: 12px; line-height: 1.45; margin: 6px 0; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.svgnode { border-left: 2px solid var(--ui-line); padding-left: 8px; margin: 6px 0; }
+.svgnode .tag { font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--ui-mut); }
+.outputs { color: var(--ui-mut); font-size: 11.5px; margin: 8px 0 0; word-break: break-all; }
+.panel h3:not(:first-child) { margin-top: 24px; }
+details summary { cursor: pointer; font-weight: 600; font-size: 12px; margin-top: 8px; }
+.issues ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.issues li { padding: 10px 0; border-top: 1px solid var(--ui-line); }
+.issues li a { cursor: pointer; display: block; }
+.issues li a:hover { color: var(--ui-accent); }
+.issues .ok { color: #16a34a; font-weight: 400; }
+.badge { background: var(--ui-hot); color: #fff; border-radius: 999px; padding: 0 7px; font-size: 11px; }
+
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ui-ink); color: var(--ui-bg); padding: 8px 14px; border-radius: 8px; max-width: 80vw; z-index: 10; }
+.error { color: #b91c1c; padding: 12px; }
+.preview { position: fixed; inset: 0; background: rgb(0 0 0 / 40%); display: grid; place-items: center; z-index: 20; }
+.preview-inner { background: #fff; color: #111; padding: 16px; border-radius: 10px; max-width: 95vw; max-height: 95vh; overflow: auto; }
+.preview-head { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 10px; color: #555; }
+
+.mode { font-size: 11.5px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--ui-line); color: var(--ui-mut); white-space: nowrap; }
+.mode-github { border-color: #8250df; color: #8250df; }
+.busy { color: var(--ui-accent); font-size: 12px; }
+.connect { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.connect form { background: var(--ui-panel); border: 1px solid var(--ui-line); border-radius: 12px; padding: 24px 28px; width: min(520px, 100%); display: grid; gap: 12px; }
+.connect h2 { margin: 0; }
+.connect p { margin: 0; color: var(--ui-mut); }
+.connect label { display: grid; gap: 4px; font-weight: 600; font-size: 12.5px; }
+.connect input { font-weight: 400; padding: 6px 8px; }
+.connect small { font-weight: 400; color: var(--ui-mut); line-height: 1.45; }
+.connect .error { padding: 0; }
+
+/* in-place text editing */
+.ed-inline { position: absolute; z-index: 5; resize: none; overflow: hidden; padding: 1px 3px; line-height: 1.25;
+  font-family: "Inter Variable", system-ui, sans-serif; color: var(--d-ink); background: var(--d-card);
+  border: 1.5px solid var(--ui-accent); border-radius: 4px; box-shadow: 0 4px 14px rgb(0 0 0 / 15%); outline: none; }
+.ed-inline.multi { overflow: auto; line-height: 1.52; }
+
+/* in the editor the card is only a frame: no outer margin, thin padding */
+.dcard.ed-card { margin: 0; padding: 10px; }
+.statusbar { margin-top: 6px !important; }
+
+/* ---- plain look: square corners, no shadows, no fades, no animation ----
+   (the editor's own chrome only; the diagram inside .ed-host keeps the site's style) */
+*:not(.ed-host *) { border-radius: 0 !important; box-shadow: none !important; transition: none !important; animation: none !important; }
+:root { font-family: system-ui, sans-serif; }
+button { background: #e0e0e0; border: 1px solid #808080; padding: 3px 8px; }
+button:hover:not(:disabled) { background: #d0d0d0; border-color: #808080; }
+button:active:not(:disabled) { background: #b8b8b8; }
+button:disabled { opacity: 1; color: #8a8a8a; background: #e8e8e8; border-color: #b0b0b0; }
+button.primary { background: #0000cc; border-color: #000080; color: #fff; }
+html.dark button { background: #333; border-color: #707070; }
+html.dark button:hover:not(:disabled) { background: #444; }
+html.dark button:disabled { color: #777; background: #2a2a2a; }
+select, input[type=text], input[type=number], input[type=password], textarea { background: #fff; border: 1px solid #808080 !important; }
+html.dark select, html.dark input, html.dark textarea { background: #111; }
+.toolbar, .inspector, .sidebar, .hintbar { background: var(--ui-panel); }
+.panel { border-bottom: 1px solid var(--ui-line); }
+.drawer-backdrop { background: transparent; }
+.sidebar { border-right: 1px solid #000; }
+.insp-resize:hover, .insp-resize.on { opacity: 1; background: #808080; }
+.badge, .mode { border: 1px solid #000; }
+.toast { background: #000; color: #fff; border: 1px solid #000; }
+/* the frame around the diagram: a plain white sheet with a thin border */
+.dcard.ed-card { background: #fff; border: 1px solid #808080; }
+html.dark .dcard.ed-card { background: var(--d-card, #111); }
+.ed-inline { border: 1px solid #0000cc !important; }
+.preview { background: #a0a0a0; }
+.preview-inner { border: 1px solid #000; }
+.mode-github { border-color: #000; color: #000; }
+.sidebar .scene.on { background: #0000cc; color: #fff; }
+.sidebar .scene:hover:not(.on) { background: #d0d0d0; }
+
+/* the whole canvas area is the page; the diagram sits centred on it */
+.canvas-scroll { background: #fff; align-items: stretch; }
+html.dark .canvas-scroll { background: var(--d-card, #111); }
+.dcard.ed-card { margin: auto !important; border: 0 !important; background: transparent !important; padding: 0 !important; flex: none; }
+.canvas-scroll .statusbar { position: sticky; bottom: -14px; left: 0; align-self: stretch; background: inherit; padding: 4px 0; margin-top: 6px !important; }
+/* above centre: the free space splits 1 : 2 above : below */
+.dcard.ed-card { margin: 0 auto !important; order: 1; }
+.canvas-scroll::before { content: ""; flex: 1 1 0; order: 0; }
+.canvas-scroll::after { content: ""; flex: 2 1 0; order: 2; }
+.canvas-scroll .statusbar { order: 3; }
+
+.newdlg { display: grid; gap: 10px; width: min(460px, 92vw); color: var(--ui-ink); background: var(--ui-panel); }
+.newdlg h3 { margin: 0 0 4px; }
+.newdlg label { display: grid; gap: 4px; font-weight: 600; font-size: 12.5px; }
+.newdlg input, .newdlg select { padding: 6px 8px; font-weight: 400; }
+.newdlg .error { color: #b00000; margin: 0; }
+.toolbar .brand { font-weight: 800; letter-spacing: .04em; padding: 2px 6px; border: 2px solid #000; background: #ffeb3b; color: #000; }

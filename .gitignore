@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# local settings and one-off scripts
+editor.config.json
+tools/migrations/
