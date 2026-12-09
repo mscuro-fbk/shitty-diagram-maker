@@ -175,7 +175,7 @@ html.dark .canvas-scroll { background: var(--d-card, #111); }
 .newdlg label { display: grid; gap: 4px; font-weight: 600; font-size: 12.5px; }
 .newdlg input, .newdlg select { padding: 6px 8px; font-weight: 400; }
 .newdlg .error { color: #b00000; margin: 0; }
-.toolbar .brand { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; letter-spacing: .04em; color: #a65335; }
+.toolbar .brand { display: inline-flex; align-items: center; gap: 6px; font-weight: 800; letter-spacing: .04em; color: #a65021; }
 .toolbar .brand img { width: 26px; height: 26px; }
 .connect-title { display: flex; align-items: center; gap: 12px; }
 .connect-title img { width: 56px; height: 56px; }
